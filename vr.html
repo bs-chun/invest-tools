@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>밸류 리밸런싱(VR) 가이드</title>
+<link rel="manifest" href="./manifest-vr.json">
+<meta name="theme-color" content="#0A0E14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap');
+@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0A0E14;color:#E7ECF2;font-family:'Noto Sans KR',system-ui,sans-serif;font-size:14px;min-height:100vh}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;background:#1E2835;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#8B6FE8;cursor:pointer}
+input:focus,select:focus{outline:none;border-color:#8B6FE8!important}
+.up{animation:up .3s ease}
+#app{max-width:540px;margin:0 auto;padding-bottom:60px}
+header{position:sticky;top:0;z-index:20;background:rgba(10,14,20,.96);backdrop-filter:blur(10px);
+  padding:16px 16px 12px;border-bottom:1px solid #1E2835}
+.hdr-row{display:flex;align-items:center;gap:9px}
+.dot{width:9px;height:9px;border-radius:50%;background:#8B6FE8;box-shadow:0 0 10px #8B6FE8;flex-shrink:0}
+.title{font-size:18px;font-weight:900;letter-spacing:-.02em}
+.sub{font-size:12px;color:#5C6878;margin-top:4px}
+.body{padding:0 14px}
+.sec{font-size:11px;font-weight:700;color:#5C6878;text-transform:uppercase;letter-spacing:.06em;margin:16px 0 7px}
+.card{background:#12161D;border:1px solid #1E2835;border-radius:14px;padding:14px 15px}
+.field{margin-bottom:10px}
+.field label{display:block;font-size:11px;color:#8B96A5;font-weight:600;margin-bottom:5px}
+.field input,.field select{width:100%;background:#1A2129;border:1px solid #1E2835;color:#E7ECF2;
+  padding:9px 10px;border-radius:8px;font-size:14px;font-family:inherit;transition:border-color .15s}
+.field input.mono{font-family:'Courier New',monospace}
+.field-row{display:flex;gap:10px}
+.field-row .field{flex:1;min-width:0}
+.hint{font-size:10px;color:#5C6878;margin-top:4px}
+.req input{border-color:#8B6FE8}
+.toggle-row{display:flex;gap:6px}
+.tog{flex:1;text-align:center;padding:9px 4px;font-size:12px;font-weight:700;
+  border-radius:8px;background:#1A2129;border:1px solid #1E2835;color:#5C6878;cursor:pointer;transition:all .15s}
+.tog.on{background:rgba(139,111,232,.14);color:#A98FF0;border-color:#4A3A78}
+.badge{display:flex;align-items:center;padding:10px 14px;border-radius:10px;border:1px solid;
+  margin-bottom:14px;background:rgba(255,255,255,.02);font-size:13px}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#1E2835;border-radius:10px;overflow:hidden}
+.stat{background:#12161D;padding:11px 13px}
+.stat .k{font-size:10px;color:#5C6878;text-transform:uppercase;letter-spacing:.04em}
+.stat .v{font-size:15px;font-weight:700;font-family:'Courier New',monospace;margin-top:3px}
+.band-bar{position:relative;height:42px;background:#1A2129;border-radius:10px;margin:10px 0;overflow:hidden;border:1px solid #1E2835}
+.band-zone{position:absolute;top:0;bottom:0;background:rgba(139,111,232,.12);border-left:1px dashed #8B6FE8;border-right:1px dashed #8B6FE8}
+.band-cur{position:absolute;top:0;bottom:0;width:2px;background:#3DDC97}
+.band-lbl{position:absolute;font-size:9px;color:#8B96A5;top:50%;transform:translateY(-50%)}
+.order-hd{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin:4px 0 8px;display:flex;justify-content:space-between;align-items:center}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:right;color:#5C6878;font-size:10px;text-transform:uppercase;font-weight:600;padding:5px 6px;border-bottom:1px solid #1E2835}
+.tbl th:first-child{text-align:left}
+.tbl td{text-align:right;padding:7px 6px;border-bottom:1px solid #161C24;font-family:'Courier New',monospace}
+.tbl td:first-child{text-align:left;font-weight:700}
+.warn{margin-top:10px;padding:10px 12px;border-radius:9px;font-size:12px;line-height:1.6;border:1px solid}
+.empty{text-align:center;padding:60px 20px;color:#5C6878;line-height:2}
+.empty .big{font-size:40px;margin-bottom:10px}
+.empty .hi{color:#A98FF0;font-weight:700;font-size:15px;margin-top:6px}
+.footer-note{text-align:center;font-size:11px;color:#5C6878;margin-top:24px;line-height:1.7}
+.guide-row{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #1E2835;line-height:1.6}
+.guide-row:last-child{border-bottom:none}
+.guide-row .e{font-size:15px;flex-shrink:0;margin-top:1px}
+.guide-row .t{font-size:13px;color:#C8D3E0}
+b{color:#E7ECF2}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="hdr-row"><span class="dot"></span><span class="title">밸류 리밸런싱 (VR) 가이드</span></div>
+    <div class="sub">방식 선택 + V1·평가액 입력 → 지정 매수/매도가 자동 계산</div>
+  </header>
+
+  <div class="body">
+    <div class="sec">⚙️ 방식 선택</div>
+    <div class="card">
+      <div class="field">
+        <label>VR 방식</label>
+        <div class="toggle-row">
+          <div class="tog on" id="m-적립식" onclick="setMethod('적립식')">적립식</div>
+          <div class="tog"    id="m-거치식" onclick="setMethod('거치식')">거치식</div>
+          <div class="tog"    id="m-인출식" onclick="setMethod('인출식')">인출식</div>
+        </div>
+        <div class="hint" id="method-desc">매달 적립금이 추가되는 방식 (성장 단계)</div>
+      </div>
+      <div class="field">
+        <label>공식</label>
+        <div class="toggle-row">
+          <div class="tog on" id="f-일반" onclick="setFormula('일반')">일반공식</div>
+          <div class="tog"    id="f-실력" onclick="setFormula('실력')">실력공식 (E 반영)</div>
+        </div>
+        <div class="hint" id="formula-desc">V2 = V1 + Pool/G ± 적립/인출금 (V는 항상 상승)</div>
+      </div>
+    </div>
+
+    <div class="sec">📋 포지션 정보</div>
+    <div class="card">
+      <div class="field-row">
+        <div class="field req">
+          <label>V1 값 (USD) ✱ 필수</label>
+          <input class="mono" id="v1" type="number" placeholder="예: 4999.5" oninput="update()">
+          <div class="hint">시작 직전 영업일 종가 × 보유수량</div>
+        </div>
+        <div class="field req">
+          <label>현재 보유수량 (주) ✱</label>
+          <input class="mono" id="shares" type="number" placeholder="예: 110" oninput="update()">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field req">
+          <label>현재 평가액 (USD) ✱</label>
+          <input class="mono" id="eval" type="number" placeholder="예: 4999.5" oninput="update()">
+          <div class="hint">현재 평가금 (현재가 × 보유수량)</div>
+        </div>
+        <div class="field req">
+          <label>현재 Pool 잔액 (USD) ✱</label>
+          <input class="mono" id="pool" type="number" placeholder="예: 0.5" oninput="update()">
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label id="g-label">G 값 (기울기)</label>
+          <input class="mono" id="gval" type="number" value="10" oninput="update()">
+          <div class="hint" id="g-hint">적립/거치: 10부터 시작, 서서히 증가</div>
+        </div>
+        <div class="field">
+          <label>매매 단위 (주)</label>
+          <input class="mono" id="unit" type="number" value="1" min="1" oninput="update()">
+          <div class="hint">거치식 대형자산 시 5~10주 권장</div>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label id="band-label">밴드 폭: ±15%</label>
+          <input type="range" id="band" min="5" max="20" step="1" value="15"
+            oninput="document.getElementById('band-label').textContent='밴드 폭: ±'+this.value+'%';update()">
+        </div>
+        <div class="field">
+          <label id="poollimit-label">Pool 사용한도: 75%</label>
+          <input type="range" id="poollimit" min="10" max="90" step="5" value="75"
+            oninput="document.getElementById('poollimit-label').textContent='Pool 사용한도: '+this.value+'%';update()">
+        </div>
+      </div>
+
+      <div class="field-row" id="adv-row" style="display:none">
+        <div class="field">
+          <label>E: 이전 사이클 최종 평가금 (USD)</label>
+          <input class="mono" id="eprev" type="number" placeholder="지난 금요일 종가 × 수량" oninput="update()">
+          <div class="hint">실력공식 전용 — V가 시세를 따라가게 함</div>
+        </div>
+        <div class="field">
+          <label id="weight-label">시세추종 가중치: 2×√G</label>
+          <input type="range" id="weight" min="1" max="3" step="0.5" value="2"
+            oninput="document.getElementById('weight-label').textContent='시세추종 가중치: '+this.value+'×√G';update()">
+          <div class="hint">작을수록 시세를 더 강하게 추종</div>
+        </div>
+      </div>
+
+      <div class="field-row" id="extra-row" style="display:none">
+        <div class="field" id="deposit-field" style="display:none">
+          <label>2주 사이클당 적립금 (USD)</label>
+          <input class="mono" id="deposit" type="number" value="250" oninput="update()">
+        </div>
+        <div class="field" id="withdraw-field" style="display:none">
+          <label>2주 사이클당 인출금 (USD)</label>
+          <input class="mono" id="withdraw" type="number" placeholder="평가금의 0.5%" oninput="update()">
+          <div class="hint">권장: 평가금의 0.5% (자동 계산됨)</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="results" style="display:none">
+      <div id="status-badge" class="badge up"></div>
+
+      <div class="sec">📊 현재 상태 & 다음 V값</div>
+      <div class="stat-grid">
+        <div class="stat"><div class="k">현재 V1</div><div class="v" id="s-v1">—</div></div>
+        <div class="stat"><div class="k">다음 사이클 V2</div><div class="v" id="s-v2" style="color:#A98FF0">—</div></div>
+        <div class="stat"><div class="k">최소 밴드</div><div class="v" id="s-min" style="color:#5B8DEF">—</div></div>
+        <div class="stat"><div class="k">최대 밴드</div><div class="v" id="s-max" style="color:#3DDC97">—</div></div>
+        <div class="stat"><div class="k">매수 가능액 (한도 내)</div><div class="v" id="s-buyable">—</div></div>
+        <div class="stat"><div class="k">현재 평가액 위치</div><div class="v" id="s-pos">—</div></div>
+      </div>
+
+      <div class="band-bar" id="band-bar"></div>
+
+      <div class="sec">📥 지정 매수 주문 (하락 시, 최소밴드 유지)</div>
+      <div class="card">
+        <div class="order-hd" style="color:#5B8DEF"><span>가격 ↓ 매수</span><span id="buy-limit-note" style="font-weight:400;color:#5C6878"></span></div>
+        <table class="tbl">
+          <thead><tr><th>매수가</th><th>매수수량</th><th>누적금액</th><th>누적후 수량</th></tr></thead>
+          <tbody id="buy-rows"></tbody>
+        </table>
+        <div id="buy-warn"></div>
+      </div>
+
+      <div class="sec">📤 지정 매도 주문 (상승 시, 최대밴드 유지)</div>
+      <div class="card">
+        <div class="order-hd" style="color:#3DDC97"><span>가격 ↑ 매도</span><span style="font-weight:400;color:#5C6878">매도 제한 없음</span></div>
+        <table class="tbl">
+          <thead><tr><th>매도가</th><th>매도수량</th><th>누적대금</th><th>누적후 수량</th></tr></thead>
+          <tbody id="sell-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="sec">💡 이번 사이클 행동 가이드</div>
+      <div class="card"><div id="guide-content"></div></div>
+
+      <div class="sec" style="display:flex;justify-content:space-between;align-items:center">
+        <span>📒 사이클 기록</span>
+        <button onclick="saveCycle()" style="background:#8B6FE8;color:#0A0E14;border:none;border-radius:7px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">+ 저장</button>
+      </div>
+      <div class="card" style="padding:8px 10px">
+        <div id="history-list"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button onclick="exportHistory()" style="flex:1;background:#1A2129;color:#8B96A5;border:1px solid #1E2835;border-radius:8px;padding:9px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">📤 파일로 내보내기</button>
+          <button onclick="document.getElementById('import-file').click()" style="flex:1;background:#1A2129;color:#8B96A5;border:1px solid #1E2835;border-radius:8px;padding:9px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">📥 파일 불러오기</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="empty-state" class="empty">
+      <div class="big">⚖️</div>
+      <div>V1 · 보유수량 · 평가액 · Pool을 입력하면</div>
+      <div class="hi">↑ 지정 매수/매도가가 자동 계산됩니다</div>
+      <button onclick="document.getElementById('import-file').click()" style="margin-top:18px;background:#1A2129;color:#8B96A5;border:1px solid #1E2835;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">📥 저장한 기록 파일 불러오기</button>
+    </div>
+
+    <input type="file" id="import-file" accept=".json" style="display:none" onchange="importHistory(event)">
+
+    <div class="footer-note">2주 단위 운용 · 완전 오프라인 · 기록 자동 저장<br>"내보내기"로 파일 저장 → 다른 기기에서 "불러오기" 가능</div>
+  </div>
+</div>
+
+<script>
+const METHODS = {
+  '적립식': { desc:'매달 적립금이 추가되는 방식 (성장 단계)', g:10, poolLimit:75, hasDeposit:true,  hasWithdraw:false, initPool:'0~10%' },
+  '거치식': { desc:'목돈 거치, 적립금 없음 (매도 수익만 Pool 유입)', g:10, poolLimit:50, hasDeposit:false, hasWithdraw:false, initPool:'10~20%' },
+  '인출식': { desc:'매 사이클 현금 인출 (은퇴/현금흐름 단계)', g:20, poolLimit:25, hasDeposit:false, hasWithdraw:true, initPool:'20~30%' },
+};
+let method = '적립식';
+let formula = '일반';
+let lastSnapshot = null;  // 현재 계산 스냅샷 (저장용)
+
+function setFormula(fm){
+  formula = fm;
+  document.getElementById('f-일반').classList.toggle('on', fm==='일반');
+  document.getElementById('f-실력').classList.toggle('on', fm==='실력');
+  document.getElementById('formula-desc').textContent = fm==='일반'
+    ? 'V2 = V1 + Pool/G ± 적립/인출금 (V는 항상 상승)'
+    : 'V2 = V1 + Pool/G + (E−V1)/(가중치×√G) ± 적립/인출금 (V가 시세 추종)';
+  document.getElementById('adv-row').style.display = fm==='실력' ? 'flex' : 'none';
+  update();
+}
+
+function fmt(n,d=2){ if(n==null||isNaN(n))return'—'; return Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
+
+function setMethod(m){
+  method = m;
+  ['적립식','거치식','인출식'].forEach(k=>document.getElementById('m-'+k).classList.toggle('on',k===m));
+  const cfg = METHODS[m];
+  document.getElementById('method-desc').textContent = cfg.desc;
+  // G값/한도 기본값 세팅
+  document.getElementById('gval').value = cfg.g;
+  document.getElementById('poollimit').value = cfg.poolLimit;
+  document.getElementById('poollimit-label').textContent = 'Pool 사용한도: '+cfg.poolLimit+'%';
+  // G 힌트
+  document.getElementById('g-hint').textContent = m==='인출식' ? '인출식: G=20 고정 권장' : '적립/거치: 10부터 시작, 서서히 증가';
+  // 적립/인출 필드 토글
+  document.getElementById('extra-row').style.display = (cfg.hasDeposit||cfg.hasWithdraw) ? 'flex' : 'none';
+  document.getElementById('deposit-field').style.display = cfg.hasDeposit ? 'block' : 'none';
+  document.getElementById('withdraw-field').style.display = cfg.hasWithdraw ? 'block' : 'none';
+  update();
+}
+
+function update(){
+  const v1     = parseFloat(document.getElementById('v1').value)||0;
+  const shares = parseFloat(document.getElementById('shares').value)||0;
+  const ev     = parseFloat(document.getElementById('eval').value)||0;
+  const pool   = parseFloat(document.getElementById('pool').value)||0;
+  const G      = parseFloat(document.getElementById('gval').value)||10;
+  const unit   = Math.max(1, parseFloat(document.getElementById('unit').value)||1);
+  const bandPct= parseFloat(document.getElementById('band').value)||15;
+  const poolLimit = parseFloat(document.getElementById('poollimit').value)||75;
+  const cfg = METHODS[method];
+
+  const ready = v1>0 && shares>0 && ev>0;
+  if(!ready){
+    document.getElementById('results').style.display='none';
+    document.getElementById('empty-state').style.display='block';
+    return;
+  }
+  document.getElementById('empty-state').style.display='none';
+  document.getElementById('results').style.display='block';
+
+  // 적립/인출금
+  let deposit=0, withdraw=0;
+  if(cfg.hasDeposit) deposit = parseFloat(document.getElementById('deposit').value)||0;
+  if(cfg.hasWithdraw){
+    const wEl = document.getElementById('withdraw');
+    if(!wEl.value){ withdraw = ev*0.005; wEl.placeholder = fmt(withdraw)+' (자동)'; }
+    else withdraw = parseFloat(wEl.value)||0;
+  }
+
+  // 밴드
+  const minBand = v1*(1-bandPct/100);
+  const maxBand = v1*(1+bandPct/100);
+
+  // 다음 V2
+  let trendTerm = 0;
+  let eprev = 0;
+  if(formula==='실력'){
+    eprev = parseFloat(document.getElementById('eprev').value)||0;
+    const weight = parseFloat(document.getElementById('weight').value)||2;
+    if(eprev>0) trendTerm = (eprev - v1)/(weight*Math.sqrt(G));
+  }
+  const v2 = v1 + pool/G + trendTerm + deposit - withdraw;
+
+  // 매수 가능액 (pool 한도)
+  const buyable = pool*(poolLimit/100);
+
+  // 현재 평가액 밴드 내 위치
+  let posLabel, posColor;
+  if(ev < minBand){ posLabel='최소밴드 아래 (매수)'; posColor='#5B8DEF'; }
+  else if(ev > maxBand){ posLabel='최대밴드 위 (매도)'; posColor='#3DDC97'; }
+  else { posLabel='밴드 내 (유지)'; posColor='#8B96A5'; }
+
+  // 상태 배지
+  const badge=document.getElementById('status-badge');
+  badge.style.borderColor=posColor; badge.style.color=posColor;
+  badge.innerHTML='<b style="color:'+posColor+'">'+method+' VR</b>&nbsp;·&nbsp;'+posLabel;
+
+  // 스탯
+  document.getElementById('s-v1').textContent='$'+fmt(v1);
+  document.getElementById('s-v2').textContent='$'+fmt(v2);
+  document.getElementById('s-min').textContent='$'+fmt(minBand);
+  document.getElementById('s-max').textContent='$'+fmt(maxBand);
+  document.getElementById('s-buyable').textContent='$'+fmt(buyable);
+  const posEl=document.getElementById('s-pos'); posEl.textContent=posLabel; posEl.style.color=posColor;
+
+  // 밴드 시각화
+  drawBand(minBand, maxBand, ev, v1);
+
+  // ── 매수 주문 (최소밴드 유지) ──
+  // 첫 줄: 현재수량 기준가 (이 가격 이하로 떨어지면 평가액이 최소밴드 아래로 감 = 매수 시작점)
+  // 이후: minBand/(shares + unit*k) 로 1단계씩 추가 매수
+  const buyRows=document.getElementById('buy-rows');
+  let html='', spent=0, cumQty=0, stop=false;
+  // 기준가(참고용, 매수 0주)
+  const refPrice = minBand/shares;
+  html += '<tr style="opacity:.6"><td style="color:#5B8DEF">$'+fmt(refPrice)+'</td><td>기준</td><td>$0.00</td><td>'+shares+'</td></tr>';
+  let k=1;
+  while(k<=30 && !stop){
+    const addQty = unit*k;
+    const price = minBand/(shares+addQty);
+    const thisCost = unit*price;
+    if(spent + thisCost > buyable){ stop=true; break; }
+    spent += thisCost; cumQty += unit;
+    html += '<tr><td style="color:#5B8DEF">$'+fmt(price)+'</td><td>'+fmt(unit,0)+'</td><td>$'+fmt(spent)+'</td><td>'+(shares+cumQty)+'</td></tr>';
+    k++;
+  }
+  buyRows.innerHTML=html;
+  document.getElementById('buy-limit-note').textContent='한도 $'+fmt(buyable)+' / 사용 $'+fmt(spent);
+  // 매수 경고
+  const bw=document.getElementById('buy-warn');
+  if(spent>=buyable*0.99 && stop) bw.innerHTML='<div class="warn" style="color:#F2A93B;border-color:#5C4824;background:rgba(242,169,59,.07)">⚠ Pool 사용한도($'+fmt(buyable)+')에 도달해 추가 매수는 다음 사이클로 넘어갑니다.</div>';
+  else bw.innerHTML='';
+
+  // ── 매도 주문 (최대밴드 유지) ──
+  // 첫 줄: 현재수량 기준가 (이 가격 위로 오르면 평가액이 최대밴드 위로 감 = 매도 시작점)
+  // 이후: maxBand/(shares - unit*j) 로 1단계씩 추가 매도
+  const sellRows=document.getElementById('sell-rows');
+  const refSell = maxBand/shares;
+  let shtml='<tr style="opacity:.6"><td style="color:#3DDC97">$'+fmt(refSell)+'</td><td>기준</td><td>$0.00</td><td>'+shares+'</td></tr>';
+  let proceeds=0;
+  for(let j=1;j<=12;j++){
+    const remainQty = shares - unit*j;
+    if(remainQty <= 0) break;
+    const price = maxBand/remainQty;
+    const thisCost = unit*price;
+    proceeds += thisCost;
+    shtml += '<tr><td style="color:#3DDC97">$'+fmt(price)+'</td><td>'+fmt(unit,0)+'</td><td>$'+fmt(proceeds)+'</td><td>'+remainQty+'</td></tr>';
+  }
+  sellRows.innerHTML=shtml;
+
+  // ── 가이드 ──
+  renderGuide(buildGuide(method,cfg,v1,v2,minBand,maxBand,ev,pool,G,buyable,deposit,withdraw,posLabel,trendTerm,eprev));
+
+  // ── 저장용 스냅샷 ──
+  lastSnapshot = {
+    date: new Date().toISOString().slice(0,10),
+    method, formula,
+    v1: round2(v1), v2: round2(v2),
+    shares, eval: round2(ev), pool: round2(pool),
+    minBand: round2(minBand), maxBand: round2(maxBand),
+    buyRef: round2(minBand/shares), sellRef: round2(maxBand/shares),
+    buyable: round2(buyable),
+    deposit: round2(deposit), withdraw: round2(withdraw),
+    pos: posLabel,
+  };
+}
+
+function round2(n){ return Math.round((n||0)*100)/100; }
+
+function drawBand(min,max,ev,v1){
+  const bar=document.getElementById('band-bar');
+  const lo=Math.min(min,ev)*0.97, hi=Math.max(max,ev)*1.03;
+  const span=hi-lo;
+  const zL=(min-lo)/span*100, zR=(max-lo)/span*100;
+  const cur=(ev-lo)/span*100;
+  bar.innerHTML=
+    '<div class="band-zone" style="left:'+zL+'%;width:'+(zR-zL)+'%"></div>'+
+    '<div class="band-cur" style="left:'+cur+'%"></div>'+
+    '<div class="band-lbl" style="left:'+zL+'%;transform:translate(-50%,-50%)">min</div>'+
+    '<div class="band-lbl" style="left:'+zR+'%;transform:translate(-50%,-50%)">max</div>'+
+    '<div class="band-lbl" style="left:'+cur+'%;transform:translate(-50%,-50%);color:#3DDC97;font-weight:700;top:78%">현재</div>';
+}
+
+function buildGuide(m,cfg,v1,v2,min,max,ev,pool,G,buyable,deposit,withdraw,pos,trendTerm,eprev){
+  const L=[];
+  const add=(e,t)=>L.push({e,t});
+  if(formula==='실력'){
+    add('🧬','<b>실력공식</b> 적용 중: V가 시세(E)를 따라가 하락장에서 V가 낮아질 수 있습니다. 평단가보다 낮게 매도하거나 높게 매수하는 상황이 나올 수 있고, 매매 빈도가 줄어 수수료가 절약됩니다.');
+  }
+  add('🎯','이번 사이클 목표 밴드: <b>$'+fmt(min)+' ~ $'+fmt(max)+'</b> (V1=$'+fmt(v1)+' 기준 ±'+document.getElementById('band').value+'%)');
+  if(ev < min){
+    add('📥','현재 평가액($'+fmt(ev)+')이 <b>최소밴드 아래</b>입니다. 위 매수표대로 지정가 매수를 걸어 평가액을 최소밴드($'+fmt(min)+')까지 끌어올리세요. 단 <b>Pool의 '+document.getElementById('poollimit').value+'%($'+fmt(buyable)+')</b> 한도까지만.');
+  } else if(ev > max){
+    add('📤','현재 평가액($'+fmt(ev)+')이 <b>최대밴드 위</b>입니다. 위 매도표대로 지정가 매도를 걸어 평가액을 최대밴드($'+fmt(max)+') 이하로 내리세요. 매도 대금은 Pool로 이동합니다. (매도 수량 제한 없음)');
+  } else {
+    add('✅','현재 평가액($'+fmt(ev)+')이 <b>밴드 안</b>에 있습니다. 이번 사이클은 추가 행동 없이 유지하고, 위 표의 매수·매도 지정가만 양방향으로 걸어두세요.');
+  }
+  if(cfg.hasDeposit) add('💰','적립금 <b>$'+fmt(deposit)+'</b>는 이번 사이클 Pool에 추가됩니다.');
+  if(cfg.hasWithdraw) add('💸','이번 사이클 인출금 <b>$'+fmt(withdraw)+'</b> (평가금의 0.5%)을 Pool에서 빼서 현금화하세요.');
+  const trendStr = (formula==='실력' && eprev>0)
+    ? ' + ('+fmt(eprev)+'−'+fmt(v1)+')/('+document.getElementById('weight').value+'×√'+G+')'
+    : '';
+  add('🔄','2주 후 다음 V2 = $'+fmt(v1)+' + '+fmt(pool)+'/'+G+trendStr+(deposit?' + '+fmt(deposit):'')+(withdraw?' − '+fmt(withdraw):'')+' = <b>$'+fmt(v2)+'</b>'+(formula==='실력'&&v2<v1?' (V가 하락 — 시세 반영됨)':'')+'. 다음 사이클은 이 V2로 밴드를 다시 계산합니다.');
+  add('🔑','원칙: ① V1은 사이클 중 고정(시세에 안 바뀜) ② 매수는 Pool 한도 내, 매도는 제한 없음 ③ 매도대금은 Pool로 이동');
+  return L;
+}
+
+function renderGuide(L){
+  const el=document.getElementById('guide-content');
+  el.innerHTML=L.map(l=>'<div class="guide-row"><span class="e">'+l.e+'</span><span class="t">'+l.t+'</span></div>').join('');
+}
+
+/* ── 사이클 기록 (브라우저 로컬 저장) ── */
+let cycleHistory = [];
+const STORE_KEY = 'vr_cycle_history_v1';
+
+function loadHistory(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    cycleHistory = raw ? JSON.parse(raw) : [];
+  }catch(e){ cycleHistory = []; }
+  renderHistory();
+}
+
+function persistHistory(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(cycleHistory)); }
+  catch(e){ alert('저장 실패: 브라우저 저장공간을 확인해주세요.'); }
+}
+
+function saveCycle(){
+  if(!lastSnapshot){ alert('먼저 값을 입력해주세요.'); return; }
+  const cycleNo = cycleHistory.length + 1;
+  cycleHistory.push({ no: cycleNo, ...lastSnapshot, savedAt: new Date().toISOString() });
+  persistHistory();
+  renderHistory();
+}
+
+function deleteCycle(idx){
+  if(!confirm('이 기록을 삭제할까요?')) return;
+  cycleHistory.splice(idx,1);
+  cycleHistory.forEach((c,i)=>c.no=i+1);
+  persistHistory();
+  renderHistory();
+}
+
+function clearHistory(){
+  if(!confirm('모든 사이클 기록을 삭제할까요? 복구되지 않습니다.')) return;
+  cycleHistory = [];
+  persistHistory();
+  renderHistory();
+}
+async function exportHistory(){
+  if(cycleHistory.length===0){ alert('저장된 기록이 없습니다.'); return; }
+  const data = JSON.stringify({type:'VR기록', version:1, exportedAt:new Date().toISOString(), records:cycleHistory}, null, 2);
+  const today = new Date().toISOString().slice(0,10);
+  let fname = prompt('저장할 파일 이름을 입력하세요 (.json 자동 추가)', 'VR_기록_'+today);
+  if(fname===null) return;
+  fname = fname.trim(); if(!fname) fname = 'VR_기록_'+today;
+  if(!fname.toLowerCase().endsWith('.json')) fname += '.json';
+
+  if(window.showSaveFilePicker){
+    try{
+      const handle = await window.showSaveFilePicker({
+        suggestedName: fname,
+        types: [{description:'JSON 기록 파일', accept:{'application/json':['.json']}}],
+      });
+      const w = await handle.createWritable();
+      await w.write(data); await w.close();
+      alert('저장 완료: '+fname);
+      return;
+    }catch(e){
+      if(e.name==='AbortError') return;
+    }
+  }
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = fname;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function importHistory(ev){
+  const file = ev.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{
+      const parsed = JSON.parse(e.target.result);
+      const recs = Array.isArray(parsed) ? parsed : parsed.records;
+      if(!Array.isArray(recs)) throw new Error('형식 오류');
+      const merge = cycleHistory.length>0
+        ? confirm('기존 기록 '+cycleHistory.length+'건이 있습니다.\n확인=합치기 / 취소=불러온 파일로 교체')
+        : true;
+      if(merge){ cycleHistory = cycleHistory.concat(recs); }
+      else { cycleHistory = recs; }
+      cycleHistory.forEach((c,i)=>c.no=i+1);
+      persistHistory();
+      renderHistory();
+      fillFromRecord(cycleHistory[cycleHistory.length-1]); // 최신 기록으로 입력창 채우기
+      alert('불러오기 완료: 총 '+cycleHistory.length+'건\n가장 최근 기록을 입력창에 불러왔습니다.');
+    }catch(err){ alert('불러오기 실패: 올바른 기록 파일이 아닙니다.'); }
+    ev.target.value='';
+  };
+  reader.readAsText(file);
+}
+function fillFromRecord(r){
+  if(!r) return;
+  if(r.method){ setMethod(r.method); }
+  if(r.formula){ setFormula(r.formula); }
+  // 다음 사이클을 위해 V2를 새 V1로 제안 (저장된 v2가 다음 사이클 목표값이므로)
+  if(r.v2!=null) document.getElementById('v1').value = r.v2;
+  else if(r.v1!=null) document.getElementById('v1').value = r.v1;
+  if(r.shares!=null) document.getElementById('shares').value = r.shares;
+  if(r.eval!=null) document.getElementById('eval').value = r.eval;
+  if(r.pool!=null) document.getElementById('pool').value = r.pool;
+  if(r.deposit!=null && document.getElementById('deposit')) document.getElementById('deposit').value = r.deposit;
+  if(r.withdraw!=null && document.getElementById('withdraw')) document.getElementById('withdraw').value = r.withdraw;
+  update();
+}
+
+function renderHistory(){
+  const el = document.getElementById('history-list');
+  if(!el) return;
+  if(cycleHistory.length===0){
+    el.innerHTML = '<div style="text-align:center;color:#5C6878;padding:14px;font-size:12px">아직 저장된 사이클이 없습니다<br>값을 입력하고 "현재 사이클 저장"을 누르세요</div>';
+    return;
+  }
+  let html = '';
+  [...cycleHistory].reverse().forEach((c)=>{
+    const realIdx = cycleHistory.indexOf(c);
+    html += `<div style="border:1px solid #1E2835;border-radius:9px;padding:10px 11px;margin-bottom:7px;background:#161C24">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-weight:700;font-size:13px;color:#A98FF0">${c.no}사이클 <span style="color:#5C6878;font-weight:400;font-size:11px">· ${c.date} · ${c.method}/${c.formula}</span></span>
+        <span onclick="deleteCycle(${realIdx})" style="color:#FF6B6B;font-size:11px;cursor:pointer">삭제</span>
+      </div>
+      <table style="width:100%;font-size:11px;font-family:'Courier New',monospace;color:#C8D3E0">
+        <tr><td style="color:#5C6878;padding:1px 0">V1</td><td style="text-align:right">$${fmt(c.v1)}</td>
+            <td style="color:#5C6878;padding-left:12px">V2(다음)</td><td style="text-align:right;color:#A98FF0">$${fmt(c.v2)}</td></tr>
+        <tr><td style="color:#5C6878">수량</td><td style="text-align:right">${c.shares}주</td>
+            <td style="color:#5C6878;padding-left:12px">평가액</td><td style="text-align:right">$${fmt(c.eval)}</td></tr>
+        <tr><td style="color:#5C6878">최소밴드</td><td style="text-align:right;color:#5B8DEF">$${fmt(c.minBand)}</td>
+            <td style="color:#5C6878;padding-left:12px">최대밴드</td><td style="text-align:right;color:#3DDC97">$${fmt(c.maxBand)}</td></tr>
+        <tr><td style="color:#5C6878">매수기준</td><td style="text-align:right;color:#5B8DEF">$${fmt(c.buyRef)}</td>
+            <td style="color:#5C6878;padding-left:12px">매도기준</td><td style="text-align:right;color:#3DDC97">$${fmt(c.sellRef)}</td></tr>
+        <tr><td style="color:#5C6878">Pool잔고</td><td style="text-align:right">$${fmt(c.pool)}</td>
+            <td style="color:#5C6878;padding-left:12px">매수가능</td><td style="text-align:right">$${fmt(c.buyable)}</td></tr>
+        ${c.deposit>0?`<tr><td style="color:#5C6878">적립금</td><td style="text-align:right">$${fmt(c.deposit)}</td><td></td><td></td></tr>`:''}
+        ${c.withdraw>0?`<tr><td style="color:#5C6878">인출금</td><td style="text-align:right;color:#F2A93B">$${fmt(c.withdraw)}</td><td></td><td></td></tr>`:''}
+      </table>
+    </div>`;
+  });
+  html += `<div style="text-align:center;margin-top:4px"><span onclick="clearHistory()" style="color:#5C6878;font-size:11px;cursor:pointer">전체 기록 삭제</span></div>`;
+  el.innerHTML = html;
+}
+
+setMethod('적립식');
+loadHistory();
+</script>
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('./sw.js').catch(function(e){console.log('SW reg fail', e);});
+  });
+}
+</script>
+</body>
+</html>
