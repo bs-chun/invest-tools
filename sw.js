@@ -1,4 +1,5 @@
-const CACHE = 'invest-tools-v1';
+// 네트워크 우선: 온라인이면 항상 최신 파일을 받고, 오프라인일 때만 캐시를 사용
+const CACHE = 'invest-tools-v2';
 const ASSETS = [
   './index.html',
   './infinite.html',
@@ -17,7 +18,12 @@ self.addEventListener('activate', e => {
   )).then(()=>self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(r => r || fetch(e.request).catch(()=>caches.match('./index.html')))
+    fetch(e.request, {cache:'no-cache'}).then(res => {
+      const copy = res.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy)).catch(()=>{});
+      return res;
+    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
   );
 });
