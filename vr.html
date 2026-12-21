@@ -166,6 +166,20 @@ b{color:#E7ECF2}
         </div>
       </div>
 
+      <div class="field-row" id="oneoff-row">
+        <div class="field">
+          <label>💰 이번 사이클 추가 입금 (USD)</label>
+          <input class="mono" id="xdep" type="number" placeholder="0 (예수금을 넣었으면 여기에)" oninput="update()">
+          <div class="hint">V2와 Pool에 모두 반영. Pool 숫자만 고치지 마세요</div>
+        </div>
+        <div class="field">
+          <label>💸 이번 사이클 추가 인출 (USD)</label>
+          <input class="mono" id="xwd" type="number" placeholder="0" oninput="update()">
+          <div class="hint">저장하면 다음 사이클엔 자동으로 비워집니다</div>
+        </div>
+      </div>
+      <div id="cf-warn"></div>
+
       <div class="field-row" id="extra-row" style="display:none">
         <div class="field" id="deposit-field" style="display:none">
           <label>2주 사이클당 적립금 (USD)</label>
@@ -305,12 +319,15 @@ function update(){
 
   // 적립/인출금
   let deposit=0, withdraw=0;
+  const xdep = parseFloat(document.getElementById('xdep').value)||0;
+  const xwd  = parseFloat(document.getElementById('xwd').value)||0;
   if(cfg.hasDeposit) deposit = parseFloat(document.getElementById('deposit').value)||0;
   if(cfg.hasWithdraw){
     const wEl = document.getElementById('withdraw');
     if(!wEl.value){ withdraw = ev*0.005; wEl.placeholder = fmt(withdraw)+' (자동)'; }
     else withdraw = parseFloat(wEl.value)||0;
   }
+  deposit += xdep; withdraw += xwd;
 
   // 밴드
   const minBand = v1*(1-bandPct/100);
@@ -325,6 +342,8 @@ function update(){
     if(eprev>0) trendTerm = (eprev - v1)/(weight*Math.sqrt(G));
   }
   const v2 = v1 + pool/G + trendTerm + deposit - withdraw;
+
+  checkConsistency({v1,shares,ev,pool,deposit,withdraw});
 
   // 매수 가능액 (pool 한도)
   const buyable = pool*(poolLimit/100);
@@ -406,6 +425,8 @@ function update(){
     buyRef: round2(minBand/shares), sellRef: round2(maxBand/shares),
     buyable: round2(buyable),
     deposit: round2(deposit), withdraw: round2(withdraw),
+    xdep: round2(xdep), xwd: round2(xwd),
+    G, bandPct, unit, poolLimit,
     pos: posLabel,
   };
 }
@@ -440,8 +461,8 @@ function buildGuide(m,cfg,v1,v2,min,max,ev,pool,G,buyable,deposit,withdraw,pos,t
   } else {
     add('✅','현재 평가액($'+fmt(ev)+')이 <b>밴드 안</b>에 있습니다. 이번 사이클은 추가 행동 없이 유지하고, 위 표의 매수·매도 지정가만 양방향으로 걸어두세요.');
   }
-  if(cfg.hasDeposit) add('💰','적립금 <b>$'+fmt(deposit)+'</b>는 이번 사이클 Pool에 추가됩니다.');
-  if(cfg.hasWithdraw) add('💸','이번 사이클 인출금 <b>$'+fmt(withdraw)+'</b> (평가금의 0.5%)을 Pool에서 빼서 현금화하세요.');
+  if(deposit>0) add('💰','입금 <b>$'+fmt(deposit)+'</b>은 이번 사이클 Pool에 들어가고, V2에도 같은 금액이 더해졌습니다.');
+  if(withdraw>0) add('💸','이번 사이클 인출금 <b>$'+fmt(withdraw)+'</b>을 Pool에서 빼서 현금화하세요. (V2에서도 같은 금액이 차감됨)');
   const trendStr = (formula==='실력' && eprev>0)
     ? ' + ('+fmt(eprev)+'−'+fmt(v1)+')/('+document.getElementById('weight').value+'×√'+G+')'
     : '';
@@ -457,6 +478,80 @@ function renderGuide(L){
 
 /* ── 사이클 기록 (브라우저 로컬 저장) ── */
 let cycleHistory = [];
+// ── 정합성 검증: Pool·V 연속성 ──
+let cfState = {unexplained:0, vGap:0};
+function checkConsistency(c){
+  const box = document.getElementById('cf-warn');
+  cfState = {unexplained:0, vGap:0};
+  const prev = (typeof cycleHistory!=='undefined' && cycleHistory.length) ? cycleHistory[cycleHistory.length-1] : null;
+  if(!prev){ box.innerHTML=''; return; }
+  const same = prev.shares===c.shares && Math.abs(prev.pool-c.pool)<0.005 && Math.abs(prev.eval-c.ev)<0.005;
+  if(same){ box.innerHTML=''; return; }
+  let h='';
+  const st='margin-top:8px;border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.55;';
+  // (1) Pool 설명 불가 변동
+  if(prev.shares>0 && c.shares>0){
+    const dS = c.shares - prev.shares;
+    const px = (prev.eval/prev.shares + c.ev/c.shares)/2;
+    const trade = dS*px;                                  // +면 순매수, −면 순매도
+    const expected = prev.pool - trade + c.deposit - c.withdraw;
+    const un = c.pool - expected;
+    const tol = Math.max(200, Math.abs(trade)*0.15);
+    if(Math.abs(un) > tol){
+      cfState.unexplained = un;
+      const amt = Math.abs(Math.round(un));
+      h += '<div style="'+st+'border:1px solid #7A4B1E;background:rgba(242,169,59,.09);color:#F2A93B">'
+        + '⚠ <b>Pool 변화가 거래로 설명되지 않습니다 (약 '+(un>0?'+':'−')+'$'+fmt(Math.abs(un),0)+')</b><br>'
+        + '<span style="color:#C8D3E0">지난 기록 Pool $'+fmt(prev.pool)+' → 현재 $'+fmt(c.pool)+' / 수량 '+prev.shares+'→'+c.shares+'주 (순'+(trade>=0?'매수':'매도')+' 추정 $'+fmt(Math.abs(trade),0)+').<br>'
+        + (un>0 ? '예수금을 추가로 넣으셨다면 <b>입금 칸</b>에 입력해야 V에 반영됩니다.' : '돈을 빼셨다면 <b>인출 칸</b>에 입력해야 V에 반영됩니다.')
+        + '</span><br><span onclick="applyUnexplained()" style="display:inline-block;margin-top:5px;padding:4px 10px;border-radius:6px;background:#F2A93B;color:#0A0E14;font-weight:700;cursor:pointer">'
+        + (un>0?'입금':'인출')+' 칸에 $'+amt+' 넣기</span> <span style="color:#8B96A5;font-size:11px">(평균단가 추정이라 오차가 있어요. 증권사 입출금 내역의 금액으로 고치세요)</span></div>';
+    }
+  }
+  // (2) V 연속성
+  const gap = c.v1 - prev.v2;
+  if(Math.abs(gap) > 0.01){
+    cfState.vGap = gap;
+    h += '<div style="'+st+'border:1px solid #3A4A7A;background:rgba(91,141,239,.08);color:#8FB0FF">'
+      + 'ℹ V1($'+fmt(c.v1)+')이 지난 기록의 V2($'+fmt(prev.v2)+')와 <b>'+(gap>0?'+':'−')+'$'+fmt(Math.abs(gap))+'</b> 다릅니다. '
+      + '일부러 바꾼 게 아니면 V2를 그대로 이어받으세요.<br>'
+      + '<span onclick="applyVContinuity()" style="display:inline-block;margin-top:5px;padding:4px 10px;border-radius:6px;background:#5B8DEF;color:#0A0E14;font-weight:700;cursor:pointer">V1을 $'+fmt(prev.v2)+'로 맞추기</span></div>';
+  }
+  box.innerHTML = h;
+}
+function applyUnexplained(){
+  const un = cfState.unexplained; if(!un) return;
+  const amt = Math.abs(Math.round(un));
+  if(un>0){
+    const el=document.getElementById('xdep'); el.value = (parseFloat(el.value)||0) + amt;
+  } else {
+    const el=document.getElementById('xwd'); el.value = (parseFloat(el.value)||0) + amt;
+  }
+  update();
+}
+function applyVContinuity(){
+  const prev = cycleHistory[cycleHistory.length-1]; if(!prev) return;
+  document.getElementById('v1').value = prev.v2; update();
+}
+// 지난 기록의 입금/인출 소급 보정: 해당 기록의 V2를 같은 금액만큼 조정
+function fixCashflow(idx){
+  const c = cycleHistory[idx]; if(!c) return;
+  const s = prompt(c.no+'사이클('+c.date+') 입출금 보정\n현재 V2: $'+fmt(c.v2)+'\n\n빠뜨린 입금은 +금액, 빠뜨린 인출은 −금액으로 입력 (예: 4000 또는 -500)', '');
+  if(s===null) return;
+  const d = parseFloat(String(s).replace(/,/g,''));
+  if(!isFinite(d) || d===0){ alert('금액을 숫자로 입력해주세요.'); return; }
+  const oldV2 = c.v2;
+  c.v2 = round2(c.v2 + d);
+  if(d>0) c.deposit = round2((c.deposit||0)+d); else c.withdraw = round2((c.withdraw||0)-d);
+  c.fixes = (c.fixes||[]).concat([{at:new Date().toISOString(), amount:d, v2From:oldV2, v2To:c.v2}]);
+  persistHistory(); renderHistory();
+  const next = cycleHistory[idx+1];
+  let msg = c.no+'사이클 V2: $'+fmt(oldV2)+' → $'+fmt(c.v2)+' 로 보정했습니다.';
+  if(next) msg += '\n\n⚠ 다음 기록(' + next.no + '사이클)의 V1은 그대로입니다. 이미 지난 사이클의 판정은 바뀌지 않습니다.';
+  if(idx===cycleHistory.length-1){ msg += '\n\n입력창의 V1을 보정된 V2로 갱신합니다.'; alert(msg); fillFromRecord(c); }
+  else alert(msg);
+}
+
 const STORE_KEY = 'vr_cycle_history_v1';
 
 function loadHistory(){
@@ -474,10 +569,15 @@ function persistHistory(){
 
 function saveCycle(){
   if(!lastSnapshot){ alert('먼저 값을 입력해주세요.'); return; }
+  if(cfState.unexplained){
+    if(!confirm('Pool 변화 약 $'+fmt(Math.abs(cfState.unexplained),0)+'가 거래로 설명되지 않습니다.\n예수금 입금/인출이라면 [취소] 후 입금·인출 칸에 입력하세요.\n(입금이 아닌 게 확실하면 [확인])')) return;
+  }
   const cycleNo = cycleHistory.length + 1;
   cycleHistory.push({ no: cycleNo, ...lastSnapshot, savedAt: new Date().toISOString() });
   persistHistory();
   renderHistory();
+  document.getElementById('xdep').value=''; document.getElementById('xwd').value='';
+  update();
 }
 
 function deleteCycle(idx){
@@ -558,8 +658,14 @@ function fillFromRecord(r){
   if(r.shares!=null) document.getElementById('shares').value = r.shares;
   if(r.eval!=null) document.getElementById('eval').value = r.eval;
   if(r.pool!=null) document.getElementById('pool').value = r.pool;
-  if(r.deposit!=null && document.getElementById('deposit')) document.getElementById('deposit').value = r.deposit;
-  if(r.withdraw!=null && document.getElementById('withdraw')) document.getElementById('withdraw').value = r.withdraw;
+  // 정기 적립금만 복원 (일회성 입금/인출은 다음 사이클에 이월하지 않음)
+  if(r.deposit!=null && METHODS[method].hasDeposit) document.getElementById('deposit').value = round2(r.deposit-(r.xdep||0));
+  document.getElementById('xdep').value=''; document.getElementById('xwd').value='';
+  if(r.withdraw!=null && METHODS[method].hasWithdraw) document.getElementById('withdraw').value='';
+  if(r.G!=null) document.getElementById('gval').value = r.G;
+  if(r.bandPct!=null) document.getElementById('band').value = r.bandPct;
+  if(r.unit!=null) document.getElementById('unit').value = r.unit;
+  if(r.poolLimit!=null) document.getElementById('poollimit').value = r.poolLimit;
   update();
 }
 
@@ -576,7 +682,7 @@ function renderHistory(){
     html += `<div style="border:1px solid #1E2835;border-radius:9px;padding:10px 11px;margin-bottom:7px;background:#161C24">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         <span style="font-weight:700;font-size:13px;color:#A98FF0">${c.no}사이클 <span style="color:#5C6878;font-weight:400;font-size:11px">· ${c.date} · ${c.method}/${c.formula}</span></span>
-        <span onclick="deleteCycle(${realIdx})" style="color:#FF6B6B;font-size:11px;cursor:pointer">삭제</span>
+        <span><span onclick="fixCashflow(${realIdx})" style="color:#5B8DEF;font-size:11px;cursor:pointer;margin-right:10px">입출금 보정</span><span onclick="deleteCycle(${realIdx})" style="color:#FF6B6B;font-size:11px;cursor:pointer">삭제</span></span>
       </div>
       <table style="width:100%;font-size:11px;font-family:'Courier New',monospace;color:#C8D3E0">
         <tr><td style="color:#5C6878;padding:1px 0">V1</td><td style="text-align:right">$${fmt(c.v1)}</td>
@@ -589,9 +695,10 @@ function renderHistory(){
             <td style="color:#5C6878;padding-left:12px">매도기준</td><td style="text-align:right;color:#3DDC97">$${fmt(c.sellRef)}</td></tr>
         <tr><td style="color:#5C6878">Pool잔고</td><td style="text-align:right">$${fmt(c.pool)}</td>
             <td style="color:#5C6878;padding-left:12px">매수가능</td><td style="text-align:right">$${fmt(c.buyable)}</td></tr>
-        ${c.deposit>0?`<tr><td style="color:#5C6878">적립금</td><td style="text-align:right">$${fmt(c.deposit)}</td><td></td><td></td></tr>`:''}
+        ${c.deposit>0?`<tr><td style="color:#5C6878">입금</td><td style="text-align:right">$${fmt(c.deposit)}</td><td></td><td></td></tr>`:''}
         ${c.withdraw>0?`<tr><td style="color:#5C6878">인출금</td><td style="text-align:right;color:#F2A93B">$${fmt(c.withdraw)}</td><td></td><td></td></tr>`:''}
       </table>
+      ${(c.fixes&&c.fixes.length)?`<div style="margin-top:5px;font-size:10px;color:#5B8DEF">보정 이력: ${c.fixes.map(f=>(f.amount>0?'+':'')+fmt(f.amount,0)+' (V2 '+fmt(f.v2From)+'→'+fmt(f.v2To)+')').join(', ')}</div>`:''}
     </div>`;
   });
   html += `<div style="text-align:center;margin-top:4px"><span onclick="clearHistory()" style="color:#5C6878;font-size:11px;cursor:pointer">전체 기록 삭제</span></div>`;
